@@ -1,0 +1,61 @@
+#include "main.h"
+#include "bsp_flash.h"
+
+int main(void)
+{    
+    flash_data_t nv_data;
+    int load_ret;
+
+    systick_config();
+    GPIO_UserInit();
+
+    /* 读取Flash中的数据 */
+    load_ret = flash_load_data(&nv_data);
+    
+    /* 调试信息：显示读取到的原始数据 */
+    printf("\n=== Flash Data Check ===\n");
+    printf("Load result: %d\n", load_ret);
+    printf("  0=OK, -1=Param error, -6=Both invalid\n");
+    printf("Read Magic: 0x%08X (Expected: 0x%08X)\n", nv_data.magic, NVM_MAGIC);
+    printf("Read seq=%u, A=%u, B=%u, C=%u\n", nv_data.seq, nv_data.a, nv_data.b, nv_data.c);
+    
+    /* 判断是否需要初始化：返回NVM_ERR_INVALID(-6) 或 magic不匹配 */
+    if (load_ret != NVM_OK || nv_data.magic != NVM_MAGIC) {
+        printf("\n=== First Boot, Init NVM Data ===\n");
+        nv_data.magic = NVM_MAGIC;
+        nv_data.seq = 0;  /* 首次初始化从seq=0开始，save_data会置为1 */
+        nv_data.a = 1U;
+        nv_data.b = 2U;
+        nv_data.c = 3U;
+        nv_data.reserved = 0U;
+        int save_ret = flash_save_data(&nv_data);
+        printf("Save result: %d\n", save_ret);
+        printf("  0=OK, -2=Erase err, -3=Write err, -4=Align err, -5=Verify err\n");
+        if (save_ret == NVM_OK) {
+            printf("Data saved to Flash: seq=%u, A=%u, B=%u, C=%u\n", 
+                   nv_data.seq, nv_data.a, nv_data.b, nv_data.c);
+        } else {
+            printf("ERROR: Save failed!\n");
+        }
+    } else {
+        printf("\n=== Boot from Flash ===\n");
+        printf("Loaded from Flash: seq=%u, A=%u, B=%u, C=%u\n", 
+               nv_data.seq, nv_data.a, nv_data.b, nv_data.c);
+    }
+
+    while(1) {
+        LED_Set(kLedYellow);
+        delay_1ms(1000);
+        LED_Clr(kLedYellow);
+        delay_1ms(1000);
+    }
+}
+
+
+/* retarget the C library printf function to the RTT --------------- */
+int fputc(int ch, FILE *f)
+{
+    SEGGER_RTT_PutChar(0, (char)ch);
+    return (ch);
+}
+/* ----------------------------------------------------------------- */

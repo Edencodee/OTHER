@@ -1,0 +1,89 @@
+#include "main.h"
+#include "bsp_flash.h"
+#include "nvm_param.h"
+
+int main(void)
+{    
+    sensor_param_t sensor_params;
+    int32_t ret;
+
+    systick_config();
+    GPIO_UserInit();
+
+    printf("\n");
+    printf("================================================\n");
+    printf("  GD32C231 Sensor Configuration Management     \n");
+    printf("================================================\n\n");
+
+    /* ==================== 初始化NVM参数模块 ==================== */
+    /* nvm_param_init() 会自动从Flash加载配置或使用出厂默认值 */
+    ret = nvm_param_init();
+    if (ret != NVM_PARAM_OK) {
+        printf("[Main] Error: NVM param init failed (ret=%d)\n", ret);
+    } else {
+        printf("[Main] NVM param initialized\n\n");
+    }
+
+    /* ==================== 读取当前参数 ==================== */
+    ret = nvm_param_read(&sensor_params);
+    if (ret == NVM_PARAM_OK) {
+        printf("[Main] Current NVM parameters:\n");
+        nvm_param_print(&sensor_params);
+    }
+
+    /* ==================== 示例1：修改配置参数 ==================== */
+    printf("[Main] Example 1: Modifying configuration...\n");
+    printf("  Old: pls=%u, fine_gain=%u, coarse_gain1=%u\n",
+           sensor_params.pls, sensor_params.fine_gain, sensor_params.coarse_gain1);
+    
+    sensor_params.pls = 9;
+    sensor_params.fine_gain = 600;
+    sensor_params.coarse_gain1 = 10;
+    sensor_params.sample_rate = 125;
+    
+    printf("  New: pls=%u, fine_gain=%u, coarse_gain1=%u\n",
+           sensor_params.pls, sensor_params.fine_gain, sensor_params.coarse_gain1);
+
+    ret = nvm_param_write(&sensor_params);
+    if (ret == NVM_PARAM_OK) {
+        printf("[Main] Parameters saved to Flash\n\n");
+    } else {
+        printf("[Main] Error: Save failed (ret=%d)\n\n", ret);
+    }
+
+    /* ==================== 示例2：验证写入结果 ==================== */
+    printf("[Main] Example 2: Verifying written data...\n");
+    sensor_param_t verify_params;
+    ret = nvm_param_read(&verify_params);
+    if (ret == NVM_PARAM_OK) {
+        printf("[Main] Verification - Read back from Flash:\n");
+        nvm_param_print(&verify_params);
+    }
+
+    /* ==================== 示例3：恢复出厂设置（可选） ==================== */
+    /* 取消注释下面的代码以测试恢复出厂设置功能 */
+    /*
+    printf("[Main] Example 3: Testing factory reset...\n");
+    ret = nvm_param_restore_factory(&sensor_params);
+    if (ret == NVM_PARAM_OK) {
+        printf("[Main] Factory reset success\n");
+        nvm_param_print(&sensor_params);
+    }
+    */
+
+    printf("[Main] Entering main loop...\n\n");
+
+    while(1) {
+        LedSet(kLedYellow);
+        delay_1ms(2000);
+        LedClr(kLedYellow);
+        delay_1ms(2000);
+    }
+}
+/* retarget the C library printf function to the RTT --------------- */
+int fputc(int ch, FILE *f)
+{
+    SEGGER_RTT_PutChar(0, (char)ch);
+    return (ch);
+}
+/* ----------------------------------------------------------------- */

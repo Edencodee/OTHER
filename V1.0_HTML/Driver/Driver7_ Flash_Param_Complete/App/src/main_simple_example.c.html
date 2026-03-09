@@ -1,0 +1,86 @@
+/**
+ * @file    main_simple_example.c
+ * @brief   NVM 参数管理精简版使用示例
+ * @date    2026-02-02
+ */
+
+#include "main.h"
+#include "nvm_param_simple.h"
+#include <stdio.h>
+
+int main(void)
+{
+    sensor_param_t param;
+    
+    /* 系统初始化 */
+    systick_config();
+    
+    printf("\n========== NVM Parameter Management Demo ==========\n\n");
+    
+    /* ==================== 1. 初始化参数模块 ==================== */
+    printf("[Step 1] Init...\n");
+    if (nvm_param_init() == 0) {
+        printf("  OK: Parameter loaded from Flash or factory default\n\n");
+    } else {
+        printf("  ERROR: Init failed\n\n");
+    }
+    
+    /* ==================== 2. 读取当前参数 ==================== */
+    printf("[Step 2] Read current parameters:\n");
+    if (nvm_param_get(&param) == 0) {
+        printf("  pls            = %u\n", param.pls);
+        printf("  fine_gain      = %u\n", param.fine_gain);
+        printf("  coarse_gain1   = %u\n", param.coarse_gain1);
+        printf("  work_mode      = %u\n", param.work_mode);
+        printf("  sample_rate    = %u kHz\n", param.sample_rate);
+        printf("  threshold_high = %u\n", param.threshold_high);
+        printf("  threshold_low  = %u\n\n", param.threshold_low);
+    }
+    
+    /* ==================== 3. 修改参数并保存 ==================== */
+    printf("[Step 3] Modify and save...\n");
+    param.pls = 9;
+    param.fine_gain = 600;
+    param.coarse_gain1 = 10;
+    param.sample_rate = 125;
+    
+    if (nvm_param_set(&param) == 0) {
+        printf("  OK: Parameters saved to Flash\n");
+        printf("  New: pls=%u, fine_gain=%u, sample_rate=%u kHz\n\n",
+               param.pls, param.fine_gain, param.sample_rate);
+    } else {
+        printf("  ERROR: Save failed\n\n");
+    }
+    
+    /* ==================== 4. 验证保存结果 ==================== */
+    printf("[Step 4] Verify saved data:\n");
+    nvm_param_get(&param);
+    printf("  Read back: pls=%u, fine_gain=%u\n\n",
+           param.pls, param.fine_gain);
+    
+    /* ==================== 5. 恢复出厂默认（演示） ==================== */
+    /* 取消注释以测试恢复功能 */
+    /*
+    printf("[Step 5] Restore factory default...\n");
+    if (nvm_param_restore_default() == 0) {
+        printf("  OK: Factory default restored\n");
+        nvm_param_get(&param);
+        printf("  pls=%u, fine_gain=%u\n\n", param.pls, param.fine_gain);
+    }
+    */
+    
+    printf("========== Demo Complete ==========\n\n");
+    
+    /* 主循环 */
+    while(1) {
+        /* 使用参数进行传感器控制 */
+        delay_1ms(1000);
+    }
+}
+
+/* printf 重定向到 RTT */
+int fputc(int ch, FILE *f)
+{
+    SEGGER_RTT_PutChar(0, (char)ch);
+    return (ch);
+}

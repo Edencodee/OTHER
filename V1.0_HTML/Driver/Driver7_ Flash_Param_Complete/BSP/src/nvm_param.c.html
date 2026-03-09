@@ -1,0 +1,398 @@
+/**
+ * @file    nvm_param.c
+ * @brief   NVM参数配置管理实现
+ * @date    2026-02-02
+ */
+
+#include "nvm_param.h"
+#include "bsp_flash.h"
+#include <string.h>
+#include <stdio.h>
+
+/* ==================== 内部函数声明 ==================== */
+
+/**
+ * @brief  获取当前运行时的参数容器（缓存在RAM中）
+ * @note   实现参数缓存，减少频繁Flash访问
+ */
+static nvm_param_container_t* get_param_container(void);
+
+/**
+ * @brief  从flash_data_t转换为nvm_param_container_t
+ */
+static void flash_to_param_container(const flash_data_t *flash_data, 
+                                      nvm_param_container_t *container);
+
+/**
+ * @brief  从nvm_param_container_t转换为flash_data_t
+ */
+static void param_container_to_flash(const nvm_param_container_t *container,
+                                      flash_data_t *flash_data);
+
+/* ==================== 全局变量 ==================== */
+
+/* RAM缓存的参数容器，减少Flash访问 */
+static nvm_param_container_t g_param_container = {
+    .magic = 0,
+    .version = 0,
+    .seq = 0,
+    .params = {0},
+    .crc32 = 0,
+};
+
+/* ==================== 实现函数 ==================== */
+
+/**
+ * @brief  获取参数容器
+ */
+static nvm_param_container_t* get_param_container(void)
+{
+    return &g_param_container;
+}
+
+/**
+ * @brief  从flash_data_t转换为nvm_param_container_t
+ * @note   处理数据格式转换，flash_data_t只有3个uint32_t参数空间
+ */
+static void flash_to_param_container(const flash_data_t *flash_data,
+                                      nvm_param_container_t *container)
+{
+    if (flash_data == NULL || container == NULL) {
+        return;
+    }
+
+    container->magic = flash_data->magic;
+    container->version = flash_data->seq;  /* 利用seq字段存储版本 */
+    container->seq = 0;  /* seq由Flash驱动单独管理 */
+    
+    /* 参数数据从flash_data的a/b/c字段恢复 */
+    /* 注意：这里仅作示意，实际需要根据参数大小调整 */
+    memset(&container->params, 0, sizeof(sensor_param_t));
+    
+    /* 将flash_data中的参数字段映射到sensor_param_t */
+    uint8_t *param_ptr = (uint8_t *)&container->params;
+    uint32_t *src = &flash_data->a;
+    
+    /* 复制参数数据（最多12字节） */
+    for (int i = 0; i < 3 && i * 4 < sizeof(sensor_param_t); i++) {
+        uint32_t val = src[i];
+        for (int j = 0; j < 4 && i * 4 + j < sizeof(sensor_param_t); j++) {
+            param_ptr[i * 4 + j] = (val >> (j * 8)) & 0xFF;
+        }
+    }
+    
+    container->crc32 = flash_data->reserved;  /* CRC存在reserved字段中 */
+}
+
+/**
+ * @brief  从nvm_param_container_t转换为flash_data_t
+ */
+static void param_container_to_flash(const nvm_param_container_t *container,
+                                      flash_data_t *flash_data)
+{
+    if (container == NULL || flash_data == NULL) {
+        return;
+    }
+
+    flash_data->magic = container->magic;
+    flash_data->seq = container->version;  /* 版本存在seq中 */
+    
+    /* 将参数数据拆分到a/b/c字段 */
+    uint8_t *param_ptr = (uint8_t *)&container->params;
+    uint32_t *dst = &flash_data->a;
+    
+    for (int i = 0; i < 3; i++) {
+        uint32_t val = 0;
+        for (int j = 0; j < 4 && i * 4 + j < sizeof(sensor_param_t); j++) {
+            val |= ((uint32_t)param_ptr[i * 4 + j]) << (j * 8);
+        }
+        dst[i] = val;
+    }
+    
+    flash_data->reserved = container->crc32;  /* CRC存在reserved中 */
+}
+
+/**
+ * @brief  初始化NVM参数模块
+ */
+int32_t nvm_param_init(void)
+{
+    nvm_param_container_t *container = get_param_container();
+    flash_data_t flash_data;
+
+    PARAM_PRINTF("[NVMParam] Initializing...\n");
+
+    /* 读取Flash数据 */
+    int32_t ret = flash_load_data(&flash_data);
+
+    if (ret == NVM_OK && flash_data.magic == NVM_MAGIC) {
+        /* Flash数据有效，转换并缓存 */
+        flash_to_param_container(&flash_data, container);
+        container->magic = NVM_MAGIC;
+        container->version = NVM_PARAM_VERSION;
+        
+        PARAM_PRINTF("[NVMParam] Loaded from Flash (version=%u)\n", 
+                      NVM_PARAM_VERSION);
+        
+        /* 检查版本是否需要迁移 */
+        if (flash_data.seq != NVM_PARAM_VERSION) {
+            PARAM_PRINTF("[NVMParam] Version mismatch, migrating...\n");
+            nvm_param_version_migrate(flash_data.seq, &container->params);
+            /* 保存迁移后的数据 */
+            nvm_param_write(&container->params);
+        }
+    } else {
+        /* Flash无效，使用出厂默认值 */
+        PARAM_PRINTF("[NVMParam] Flash invalid, using factory defaults\n");
+        memcpy(&container->params, &FACTORY_DEFAULTS, sizeof(sensor_param_t));
+        container->magic = NVM_MAGIC;
+        container->version = NVM_PARAM_VERSION;
+        container->seq = 0;
+        
+        /* 保存到Flash */
+        int32_t save_ret = nvm_param_write(&container->params);
+        if (save_ret != NVM_PARAM_OK) {
+            PARAM_PRINTF("[NVMParam] Error: Failed to save factory defaults\n");
+            return NVM_PARAM_ERR_FLASH;
+        }
+    }
+
+    PARAM_PRINTF("[NVMParam] Init success\n");
+    return NVM_PARAM_OK;
+}
+
+/**
+ * @brief  读取NVM参数
+ */
+int32_t nvm_param_read(sensor_param_t *config)
+{
+    if (config == NULL) {
+        return NVM_PARAM_ERR_PARAM;
+    }
+
+    nvm_param_container_t *container = get_param_container();
+
+    /* 检查容器有效性 */
+    if (container->magic != NVM_MAGIC) {
+        PARAM_PRINTF("[NVMParam] Error: Container invalid\n");
+        return NVM_PARAM_ERR_FLASH;
+    }
+
+    /* 复制参数到用户缓冲区 */
+    memcpy(config, &container->params, sizeof(sensor_param_t));
+    
+    PARAM_PRINTF("[NVMParam] Read success\n");
+    return NVM_PARAM_OK;
+}
+
+/**
+ * @brief  保存NVM参数
+ */
+int32_t nvm_param_write(const sensor_param_t *config)
+{
+    if (config == NULL) {
+        return NVM_PARAM_ERR_PARAM;
+    }
+
+    /* 验证参数范围 */
+    if (nvm_param_validate(config) != NVM_PARAM_OK) {
+        PARAM_PRINTF("[NVMParam] Error: Parameter validation failed\n");
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    nvm_param_container_t *container = get_param_container();
+    flash_data_t flash_data;
+
+    /* 更新容器 */
+    memcpy(&container->params, config, sizeof(sensor_param_t));
+    container->magic = NVM_MAGIC;
+    container->version = NVM_PARAM_VERSION;
+
+    /* 转换为Flash格式 */
+    param_container_to_flash(container, &flash_data);
+
+    /* 保存到Flash */
+    int32_t ret = flash_save_data(&flash_data);
+
+    if (ret == NVM_OK) {
+        PARAM_PRINTF("[NVMParam] Write success\n");
+        return NVM_PARAM_OK;
+    } else {
+        PARAM_PRINTF("[NVMParam] Error: Flash write failed (ret=%d)\n", ret);
+        return NVM_PARAM_ERR_FLASH;
+    }
+}
+
+/**
+ * @brief  验证参数有效性
+ */
+int32_t nvm_param_validate(const sensor_param_t *config)
+{
+    if (config == NULL) {
+        return NVM_PARAM_ERR_PARAM;
+    }
+
+    /* 检查脉冲幅值范围 */
+    if (config->pls < PARAM_PLS_MIN || config->pls > PARAM_PLS_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: pls out of range [%u:%u]\n",
+                      PARAM_PLS_MIN, PARAM_PLS_MAX);
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 检查细调增益范围 */
+    if (config->fine_gain < PARAM_FINE_GAIN_MIN || 
+        config->fine_gain > PARAM_FINE_GAIN_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: fine_gain out of range [%u:%u]\n",
+                      PARAM_FINE_GAIN_MIN, PARAM_FINE_GAIN_MAX);
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 检查粗调增益范围 */
+    if (config->coarse_gain1 < PARAM_COARSE_GAIN1_MIN || 
+        config->coarse_gain1 > PARAM_COARSE_GAIN1_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: coarse_gain1 out of range [%u:%u]\n",
+                      PARAM_COARSE_GAIN1_MIN, PARAM_COARSE_GAIN1_MAX);
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 检查工作模式 */
+    if (config->work_mode < PARAM_WORK_MODE_MIN || 
+        config->work_mode > PARAM_WORK_MODE_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: work_mode out of range [%u:%u]\n",
+                      PARAM_WORK_MODE_MIN, PARAM_WORK_MODE_MAX);
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 检查采样率 */
+    if (config->sample_rate < PARAM_SAMPLE_RATE_MIN || 
+        config->sample_rate > PARAM_SAMPLE_RATE_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: sample_rate out of range [%u:%u]\n",
+                      PARAM_SAMPLE_RATE_MIN, PARAM_SAMPLE_RATE_MAX);
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 检查阈值范围和逻辑 */
+    if (config->threshold_high < PARAM_THRESHOLD_HIGH_MIN || 
+        config->threshold_high > PARAM_THRESHOLD_HIGH_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: threshold_high out of range\n");
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    if (config->threshold_low < PARAM_THRESHOLD_LOW_MIN || 
+        config->threshold_low > PARAM_THRESHOLD_LOW_MAX) {
+        PARAM_PRINTF("[NVMParam] Error: threshold_low out of range\n");
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    /* 高阈值必须大于低阈值 */
+    if (config->threshold_high <= config->threshold_low) {
+        PARAM_PRINTF("[NVMParam] Error: threshold_high must > threshold_low\n");
+        return NVM_PARAM_ERR_RANGE;
+    }
+
+    return NVM_PARAM_OK;
+}
+
+/**
+ * @brief  恢复出厂默认参数
+ */
+int32_t nvm_param_restore_factory(sensor_param_t *config)
+{
+    PARAM_PRINTF("[NVMParam] Restoring factory defaults...\n");
+
+    /* 保存默认值 */
+    int32_t ret = nvm_param_write(&FACTORY_DEFAULTS);
+
+    if (ret == NVM_PARAM_OK) {
+        /* 如果提供了参数指针，也更新它 */
+        if (config != NULL) {
+            memcpy(config, &FACTORY_DEFAULTS, sizeof(sensor_param_t));
+        }
+        PARAM_PRINTF("[NVMParam] Factory restore success\n");
+        return NVM_PARAM_OK;
+    } else {
+        PARAM_PRINTF("[NVMParam] Factory restore failed\n");
+        return NVM_PARAM_ERR_FLASH;
+    }
+}
+
+/**
+ * @brief  打印参数信息
+ */
+void nvm_param_print(const sensor_param_t *config)
+{
+    if (config == NULL) {
+        PARAM_PRINTF("[NVMParam] NULL pointer\n");
+        return;
+    }
+
+    PARAM_PRINTF("\n===== NVM Parameters =====\n");
+    PARAM_PRINTF("Pulse Amplitude:        %u (range: %u~%u)\n",
+                  config->pls, PARAM_PLS_MIN, PARAM_PLS_MAX);
+    PARAM_PRINTF("Fine Gain:              %u (range: %u~%u)\n",
+                  config->fine_gain, PARAM_FINE_GAIN_MIN, PARAM_FINE_GAIN_MAX);
+    PARAM_PRINTF("Coarse Gain1:           %u (range: %u~%u)\n",
+                  config->coarse_gain1, PARAM_COARSE_GAIN1_MIN, PARAM_COARSE_GAIN1_MAX);
+    PARAM_PRINTF("Work Mode:              %u (range: %u~%u)\n",
+                  config->work_mode, PARAM_WORK_MODE_MIN, PARAM_WORK_MODE_MAX);
+    PARAM_PRINTF("Sample Rate:            %u kHz (range: %u~%u)\n",
+                  config->sample_rate, PARAM_SAMPLE_RATE_MIN, PARAM_SAMPLE_RATE_MAX);
+    PARAM_PRINTF("Threshold High:         %u (range: %u~%u)\n",
+                  config->threshold_high, PARAM_THRESHOLD_HIGH_MIN, PARAM_THRESHOLD_HIGH_MAX);
+    PARAM_PRINTF("Threshold Low:          %u (range: %u~%u)\n",
+                  config->threshold_low, PARAM_THRESHOLD_LOW_MIN, PARAM_THRESHOLD_LOW_MAX);
+    PARAM_PRINTF("Auto Calibration:       %s\n",
+                  config->auto_calibration ? "Enabled" : "Disabled");
+    PARAM_PRINTF("Temperature Comp:       %s\n",
+                  config->temperature_compensation ? "Enabled" : "Disabled");
+    PARAM_PRINTF("Version:                %u\n", NVM_PARAM_VERSION);
+    PARAM_PRINTF("===========================\n\n");
+}
+
+/**
+ * @brief  获取参数版本
+ */
+uint32_t nvm_param_get_version(void)
+{
+    return NVM_PARAM_VERSION;
+}
+
+/**
+ * @brief  版本迁移处理
+ * @note   当参数结构体变化时，需要在此函数中添加迁移逻辑
+ *         例如：新增参数时，初始化为默认值
+ *               删除参数时，清除相关配置
+ *               参数含义变化时，转换数据格式
+ */
+int32_t nvm_param_version_migrate(uint32_t old_version, sensor_param_t *config)
+{
+    if (config == NULL) {
+        return NVM_PARAM_ERR_PARAM;
+    }
+
+    PARAM_PRINTF("[NVMParam] Migrating from version %u to %u\n",
+                  old_version, NVM_PARAM_VERSION);
+
+    /* 示例：从版本0迁移到版本1 */
+    if (old_version == 0) {
+        /* 版本0中缺少某些参数，使用默认值初始化 */
+        config->work_mode = FACTORY_DEFAULTS.work_mode;
+        config->sample_rate = FACTORY_DEFAULTS.sample_rate;
+        config->auto_calibration = FACTORY_DEFAULTS.auto_calibration;
+        config->temperature_compensation = FACTORY_DEFAULTS.temperature_compensation;
+        
+        PARAM_PRINTF("[NVMParam] Migration v0->v%u complete\n", NVM_PARAM_VERSION);
+        return NVM_PARAM_OK;
+    }
+
+    /* 如果版本已是最新，无需迁移 */
+    if (old_version == NVM_PARAM_VERSION) {
+        return NVM_PARAM_OK;
+    }
+
+    /* 默认行为：直接使用工厂默认值 */
+    PARAM_PRINTF("[NVMParam] Warning: Unknown version %u, using defaults\n", old_version);
+    memcpy(config, &FACTORY_DEFAULTS, sizeof(sensor_param_t));
+
+    return NVM_PARAM_OK;
+}

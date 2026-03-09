@@ -1,0 +1,77 @@
+0. 环境
+win11
+myeclipse 2017
+
+0.1 准备源码
+获取Host_Demo.zip，解压
+
+导入：
+1. myeclipse
+myeclipse 
+-> Select
+	-> File -> Import -> General -> Existing Projects into Workspace
+-> Import
+	-> Select root directory -> 
+		-> 目录\Host_Demo
+	-> Browser...
+	-> Finish
+	
+2. jfreechart
+2.1 准备库
+见文件夹
+获取源码
+https://sourceforge.net/projects/jfreechart/
+# https://github.com/jfree/jfreechart/tags  
+
+下载得到
+jfreechart-1.0.19.zip
+注意：sourceforge里的lib才有 jfreechart-1.0.19.jar
+
+解压
+
+
+2.2 添加库
+myeclipse 
+-> Package Explorer -> Host_Demo -> 右键 -> Properties
+	-> Java Build Path -> Libraries -> 修复错误的链接
+		-> Add External IARs -> 选择该文件夹内所有库：\jfreechart-1.0.19\lib 
+
+
+3. rxtxcomm
+见文件夹
+3.1 准备源码
+下载源码
+链接：https://pan.baidu.com/s/1ezZBifTZ7idS1kvZYePUzg?pwd=6666
+提取码：6666
+#浏览器打开
+#http://fizzed.com/oss/rxtx-for-java
+
+下载得到压缩包
+mfz-rxtx-2.2-20081207-win-x64
+解压
+
+3.2 修改库路径
+myeclipse 
+-> Package Explorer -> Host_Demo-> 右键 -> Properties
+	-> Java Build Path -> Libraries -> 修复错误的链接
+		-> Add External IARs -> 选择该文件夹内所有库：mfz-rxtx-2.2-20081207-win-x64\
+
+3.3 拷贝dll到jdk
+把mfz-rxtx-2.2-20081207-win-x64文件夹中的
+中的
+rxtxParallel.dll
+rxtxSerial.dll
+拷贝到
+D:\programs\MyEclipse 2017 CI\binary\com.sun.java.jdk8.win32.x86_64_1.8.0.v112\jre\bin
+
+参考：
+[1]如何在eclipse中配置JFreeChart，https://download.csdn.net/download/u012811078/8585657
+[2]JFreeChart 库eclipse引入，https://wenku.csdn.net/answer/5b22721c39f8469198368a1f25cf3db1
+[3]mfz-rxtx-2.2-20081207-win-x64下载及使用方法，https://blog.csdn.net/qq_41293319/article/details/127121888
+[4]http://fizzed.com/oss/rxtx-for-java
+[5][已解决]no rxtxSerial in java.library.path问题出现的原因和解决，https://blog.csdn.net/single_0910/article/details/109802950
+
+其他参考（maven构建项目）：
+[1]Eclipse and JFreeChart，https://jfree.github.io/Eclipse-JFreeChart/
+[2]Java JFreeChart，https://geek-docs.com/java/java-tutorial/jfreechart.html#google_vignette
+

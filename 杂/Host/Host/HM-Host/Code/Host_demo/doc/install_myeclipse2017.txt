@@ -1,0 +1,75 @@
+0. 环境
+win11
+
+0.1 获取安装包
+myeclipse2017安装包下载 百度网盘：
+链接：https://pan.baidu.com/s/1qRO1eweW_WmlLKcKjEPACw
+提取码：fg3a
+
+0.2 
+
+1. install
+双击 myeclipse_2017.exe
+-> Introduction 
+	-> Next
+-> License
+	-> I accept -> Next
+-> Destination
+	-> D:\programs\MyEclipse 2017 CI
+	-> Next
+-> Options
+	-> 64-Bit
+	-> Next
+-> Installation
+	-> 取消勾选 Launch MyEclipse 2017
+	-> Finish
+
+2. jdk
+2.1 准备安装包
+方式一：https://www.oracle.com/java/technologies/downloads/#java8-windows
+方式二：
+链接：https://pan.baidu.com/s/1F43G56vjd5JtZXxbkQJlIA   提取码：8888
+
+2.2 安装
+jdk-8u321-windows-x64.exe
+-> 定制安装
+	-> 安装到：D:\programs\Java\jdk1.8.0_321\
+	-> 下一步
+jre1.8.0_321
+-> 安装到：D:\programs\Java\jre1.8.0_321
+
+2.3 配置环境变量（可以跳过了）
+
+
+3. crack
+解压
+myeclise-2017-CI-7破解文件.rar
+
+把
+D:\BaiduNetdiskDownload\myeclipse2017\myeclise-2017-CI-7破解文件\myeclise-2017-CI-7破解文件\patch
+目录内的所有文件和文件夹，拷贝覆盖到
+D:\programs\MyEclipse 2017 CI\plugins
+
+双击运行 D:\BaiduNetdiskDownload\myeclipse2017\myeclise-2017-CI-7破解文件\myeclise-2017-CI-7破解文件\myeclipse2017_keygen\crack.bat
+如果没有弹出界面，需要检查jdk是否安装好。
+
+
+第一步：Usercode: admin
+第二步：双击 systemid
+第三步：选择BLUE
+第四步：点击 Active
+
+4. 检查
+启动 myeclipse
+workspace:	D:\workspaces\myeclipse2017
+
+subscriber id:		admin
+subscription code:	nLR8ZO-855555-7265735447919185
+activationcode:		
+55877300c4965efdd7bc8e5e73dc4a0a343be6726f36b478095137e490a354afb1ebe4d8fa57da893ffc55c715499a24bb0c1050fa3476d33fd3dcf73861afc1c785a3d490c65f0474cbc628902658d82a8cb351402799e0f365485a34f5d735c956a830e2b944defe89004e73779dc8306e3d9ebb0a12991702e6f208a52c22
+
+参考：
+[1]win10 myeclipse2017安装教程（附安装包），https://blog.csdn.net/weixin_44160527/article/details/116657535
+[2]（超详细）2022年最新版java 8（ jdk1.8u321）安装教程，https://blog.csdn.net/JunLeon/article/details/122623465
+[3]Java EE开发环境——MyEclipse2017破解 和 Tomcat服务器配置，https://blog.csdn.net/weixin_30314813/article/details/98703187
+

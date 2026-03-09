@@ -1,0 +1,160 @@
+#include "bsp_gpio.h"
+
+/* IO array for LED ------------------------------------------------------------------- */
+const uint32_t LED_PORT[LED_N] = {LED_GREEN_PORT, LED_YELLOW_PORT};
+const uint32_t LED_PIN[LED_N] = {LED_GREEN_PIN, LED_YELLOW_PIN};
+const rcu_periph_enum LED_CLK[LED_N] = {LED_GREEN_CLK, LED_YELLOW_CLK};
+
+/* -------------------------------------------------------------------------------------- */
+
+
+/* LED functions ------------------------------------------------------------------- */
+void LedSet (led_t led)
+{
+	GPIO_BOP(LED_PORT[led]) = LED_PIN[led];
+}
+
+void LedClr (led_t led)
+{
+	GPIO_BC(LED_PORT[led]) = LED_PIN[led];
+}
+
+/* NPN functions ------------------------------------------------------------------ */
+void NPNSet (void)
+{
+	GPIO_BOP(NPN_PORT) = NPN_PIN;
+}
+
+void NPNClr (void)
+{
+	GPIO_BC(NPN_PORT) = NPN_PIN;
+}
+
+/* LD functions ------------------------------------------------------------------- */
+void LDSet (void)
+{
+	GPIO_BOP(LD_PORT) = LD_PIN;
+}
+
+void LDClr (void)
+{
+	GPIO_BC(LD_PORT) = LD_PIN;
+}
+
+/* FUN Input function ------------------------------------------------------------ */
+fun_state_t FunGetState (void)
+{
+	return (fun_state_t)gpio_input_bit_get(FUN_PORT, FUN_PIN);
+}
+
+/* CRC_RST Output function -------------------------------------------------------- */
+void CrcRstSet (void)
+{
+	GPIO_BOP(CRC_RST_PORT) = CRC_RST_PIN;
+}
+
+void CrcRstClr (void)
+{
+	GPIO_BC(CRC_RST_PORT) = CRC_RST_PIN;
+}
+
+/* STS_OUT Input function -------------------------------------------------------- */
+uint8_t STSGetState (void)
+{
+	return (uint8_t)gpio_input_bit_get(STS_OUT_PORT, STS_OUT_PIN);
+}
+
+/* CLK_MODE Output function ------------------------------------------------------ */
+void ClkModeSet (void)
+{
+	GPIO_BOP(CLK_MODE_PORT) = CLK_MODE_PIN;
+}
+
+void ClkModeClr (void)
+{
+	GPIO_BC(CLK_MODE_PORT) = CLK_MODE_PIN;
+}
+
+/* FREQ_CTRL Output function ----------------------------------------------------- */
+void FreqCtrlSet (void)
+{
+	GPIO_BOP(FREQ_CTRL_PORT) = FREQ_CTRL_PIN;
+}
+
+void FreqCtrlClr (void)
+{
+	GPIO_BC(FREQ_CTRL_PORT) = FREQ_CTRL_PIN;
+}
+
+/* CLOSE_PLS Output function ----------------------------------------------------- */
+void ClosePlsSet (void)
+{
+	GPIO_BOP(CLOSE_PLS_PORT) = CLOSE_PLS_PIN;
+}
+
+void ClosePlsClr (void)
+{
+	GPIO_BC(CLOSE_PLS_PORT) = CLOSE_PLS_PIN;
+}
+/* -------------------------------------------------------------------------------------- */
+
+void GPIO_UserInit(void)
+{
+	/* configure LED GPIO port (output) */
+	for (int i = 0; i < LED_N; i++) {
+		rcu_periph_clock_enable(LED_CLK[i]);
+		gpio_mode_set(LED_PORT[i], GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, LED_PIN[i]);
+		GPIO_BC(LED_PORT[i]) = LED_PIN[i];
+	}
+	/* configure NPN GPIO port (output) */
+	rcu_periph_clock_enable(NPN_CLK);
+	gpio_mode_set(NPN_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, NPN_PIN);
+	GPIO_BC(NPN_PORT) = NPN_PIN;
+
+	/* configure FUN GPIO port (input) */
+	rcu_periph_clock_enable(FUN_CLK);
+	gpio_mode_set(FUN_PORT, GPIO_MODE_INPUT, GPIO_PUPD_NONE, FUN_PIN);
+	
+	/* configure LD GPIO port (output) */
+	rcu_periph_clock_enable(LD_CLK);
+	gpio_mode_set(LD_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, LD_PIN);
+	GPIO_BC(LD_PORT) = LD_PIN;
+	
+	/* configure CRC_RST GPIO port (output, default low) */
+	rcu_periph_clock_enable(CRC_RST_CLK);
+	gpio_mode_set(CRC_RST_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, CRC_RST_PIN);
+	GPIO_BC(CRC_RST_PORT) = CRC_RST_PIN;
+	
+	/* configure STS_OUT GPIO port (input) */
+	rcu_periph_clock_enable(STS_OUT_CLK);
+	gpio_mode_set(STS_OUT_PORT, GPIO_MODE_INPUT, GPIO_PUPD_NONE, STS_OUT_PIN);
+
+	/* configure CLK_MODE GPIO port (output, default low) */
+	rcu_periph_clock_enable(CLK_MODE_CLK);
+	gpio_mode_set(CLK_MODE_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, CLK_MODE_PIN);
+	GPIO_BC(CLK_MODE_PORT) = CLK_MODE_PIN;
+
+	/* configure FREQ_CTRL GPIO port (output, default low) */
+	rcu_periph_clock_enable(FREQ_CTRL_CLK);
+	gpio_mode_set(FREQ_CTRL_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, FREQ_CTRL_PIN);
+	GPIO_BC(FREQ_CTRL_PORT) = FREQ_CTRL_PIN;
+
+	/* configure CLOSE_PLS GPIO port (output, default low) */
+	rcu_periph_clock_enable(CLOSE_PLS_CLK);
+	gpio_mode_set(CLOSE_PLS_PORT, GPIO_MODE_OUTPUT, GPIO_PUPD_NONE, CLOSE_PLS_PIN);
+	GPIO_BC(CLOSE_PLS_PORT) = CLOSE_PLS_PIN;
+
+	/* configure MCO GPIO port */
+	rcu_periph_clock_enable(EXT_CLK_CLK);
+	//HS -> PA9
+	gpio_mode_set(EXT_CLK_PORT, GPIO_MODE_AF, GPIO_PUPD_NONE, EXT_HS_CLK_PIN);
+	gpio_af_set(EXT_CLK_PORT, GPIO_AF_0, EXT_HS_CLK_PIN);
+	rcu_ckout0_config(RCU_CKOUT0SRC_CKSYS, RCU_CKOUT0_DIV2);
+	//LS -> PA10
+	gpio_mode_set(EXT_CLK_PORT, GPIO_MODE_AF, GPIO_PUPD_NONE, EXT_LS_CLK_PIN);
+	gpio_af_set(EXT_CLK_PORT, GPIO_AF_3, EXT_LS_CLK_PIN);
+	rcu_ckout1_config(RCU_CKOUT1SRC_CKSYS,RCU_CKOUT1_DIV4);
+
+}
+
+

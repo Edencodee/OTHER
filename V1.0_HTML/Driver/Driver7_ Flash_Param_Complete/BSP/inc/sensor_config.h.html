@@ -1,0 +1,205 @@
+/**
+ * @file    sensor_config.h
+ * @brief   传感器参数配置管理 - 支持灵活的参数定义和版本管理
+ * @note    设计目标：
+ *          1. 参数定义灵活，易于新增/删减
+ *          2. 支持出厂默认值和用户配置两套参数
+ *          3. 支持参数版本管理和版本迁移
+ *          4. 支持恢复出厂设置功能
+ *          5. 完整的参数验证和错误处理
+ * @date    2026-02-02
+ */
+
+#ifndef __SENSOR_CONFIG_H
+#define __SENSOR_CONFIG_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdint.h>
+
+/* ==================== 配置版本定义 ==================== */
+#define SENSOR_CONFIG_VERSION       1           /* 参数版本号，参数结构变化时递增 */
+
+/* ==================== 调试控制 ==================== */
+#define SENSOR_CONFIG_DEBUG         1
+
+#if SENSOR_CONFIG_DEBUG
+    #define CONFIG_PRINTF(fmt, ...)  printf(fmt, ##__VA_ARGS__)
+#else
+    #define CONFIG_PRINTF(fmt, ...)  do { } while(0)
+#endif
+
+/* ==================== 传感器参数结构体定义 ==================== */
+
+/**
+ * @brief 传感器实际工作参数结构体
+ * @note  对应用户自定义的传感器参数，例如ISL700的寄存器配置
+ *        设计原则：
+ *        - 按照硬件寄存器或功能模块组织
+ *        - 每个参数都有明确的含义和有效范围
+ *        - 预留扩展空间用于未来新增参数
+ */
+typedef struct {
+    /* ===== 脉冲和增益相关参数 ===== */
+    uint8_t pls;                    /* [4:11]   发射脉冲幅值，范围: 4~11 */
+    uint16_t fine_gain;             /* [14:23]  细调增益 (10bit)，范围: 0~1023 */
+    uint8_t coarse_gain1;           /* [29:32]  粗调增益1，范围: 0~15 */
+    
+    /* ===== 模式和配置参数 ===== */
+    uint8_t work_mode;              /* [0:2]    工作模式，范围: 0~7 */
+    uint8_t sample_rate;            /* [8:15]   采样率(kHz)，范围: 1~255 */
+    
+    /* ===== 阈值和触发参数 ===== */
+    uint16_t threshold_high;        /* [0:15]   高阈值，范围: 0~65535 */
+    uint16_t threshold_low;         /* [0:15]   低阈值，范围: 0~65535 */
+    
+    /* ===== 功能使能标志 ===== */
+    uint8_t auto_calibration;       /* [0:1]    自动校准使能：0=禁用，1=使能 */
+    uint8_t temperature_compensation; /* [0:1]  温度补偿使能：0=禁用，1=使能 */
+    
+    /* ===== 预留字段（用于未来扩展） ===== */
+    uint16_t reserved1;             /* 预留1 */
+    uint32_t reserved2;             /* 预留2 */
+    
+} __attribute__((packed)) sensor_param_t;
+
+/**
+ * @brief 传感器参数容器（带元数据的完整参数块）
+ * @note  此结构会被完整存储到Flash中
+ *        大小应为8字节的倍数（便于对齐）
+ */
+typedef struct {
+    /* ===== 元数据 ===== */
+    uint32_t magic;                 /* 魔术字：0x5A5AA55A，标记数据有效性 */
+    uint32_t version;               /* 参数版本号，用于版本管理和迁移 */
+    uint32_t seq;                   /* 序列号，用于A/B页选择（掉电保护） */
+    
+    /* ===== 参数数据 ===== */
+    sensor_param_t params;          /* 实际的传感器参数 */
+    
+    /* ===== 校验 ===== */
+    uint32_t crc32;                 /* CRC32校验值，覆盖magic到params */
+    
+} __attribute__((aligned(8))) sensor_config_container_t;
+
+/* ==================== 参数范围和默认值定义 ==================== */
+
+/* 参数范围宏 */
+#define PARAM_PLS_MIN               4
+#define PARAM_PLS_MAX               11
+#define PARAM_FINE_GAIN_MIN         0
+#define PARAM_FINE_GAIN_MAX         1023
+#define PARAM_COARSE_GAIN1_MIN      0
+#define PARAM_COARSE_GAIN1_MAX      15
+#define PARAM_WORK_MODE_MIN         0
+#define PARAM_WORK_MODE_MAX         7
+#define PARAM_SAMPLE_RATE_MIN       1
+#define PARAM_SAMPLE_RATE_MAX       255
+#define PARAM_THRESHOLD_HIGH_MIN    0
+#define PARAM_THRESHOLD_HIGH_MAX    65535
+#define PARAM_THRESHOLD_LOW_MIN     0
+#define PARAM_THRESHOLD_LOW_MAX     65535
+
+/* 出厂默认参数集 */
+static const sensor_param_t FACTORY_DEFAULTS = {
+    .pls                    = 8,            /* 脉冲幅值：中等水平 */
+    .fine_gain              = 512,          /* 细调增益：中等值 */
+    .coarse_gain1           = 8,            /* 粗调增益：中等值 */
+    .work_mode              = 0,            /* 工作模式：标准模式 */
+    .sample_rate            = 100,          /* 采样率：100kHz */
+    .threshold_high         = 50000,        /* 高阈值 */
+    .threshold_low          = 10000,        /* 低阈值 */
+    .auto_calibration       = 1,            /* 自动校准：使能 */
+    .temperature_compensation = 1,          /* 温度补偿：使能 */
+    .reserved1              = 0,
+    .reserved2              = 0,
+};
+
+/* ==================== 返回值定义 ==================== */
+#define SENSOR_CONFIG_OK            0       /* 成功 */
+#define SENSOR_CONFIG_ERR_PARAM     -1      /* 参数错误（NULL指针或无效值） */
+#define SENSOR_CONFIG_ERR_FLASH     -2      /* Flash操作失败 */
+#define SENSOR_CONFIG_ERR_VERSION   -3      /* 版本不匹配 */
+#define SENSOR_CONFIG_ERR_RANGE     -4      /* 参数超出范围 */
+#define SENSOR_CONFIG_ERR_CRC       -5      /* CRC校验失败 */
+
+/* ==================== API函数声明 ==================== */
+
+/**
+ * @brief  初始化传感器配置模块
+ * @note   首次启动时自动加载Flash或创建默认配置
+ *         应在main函数开始处调用
+ * @retval SENSOR_CONFIG_OK: 成功
+ *         SENSOR_CONFIG_ERR_FLASH: Flash操作失败
+ */
+int32_t sensor_config_init(void);
+
+/**
+ * @brief  读取传感器配置（从Flash加载）
+ * @param  config: 参数结构体指针，接收读取的数据
+ * @retval SENSOR_CONFIG_OK: 成功，数据来自Flash
+ *         SENSOR_CONFIG_ERR_PARAM: 参数指针为NULL
+ *         SENSOR_CONFIG_ERR_FLASH: Flash读取失败或无效
+ * @note   如果Flash无效，会返回错误但不会改变config的内容
+ */
+int32_t sensor_config_read(sensor_param_t *config);
+
+/**
+ * @brief  保存传感器配置（写入Flash）
+ * @param  config: 参数结构体指针，待保存的数据
+ * @retval SENSOR_CONFIG_OK: 成功
+ *         SENSOR_CONFIG_ERR_PARAM: 参数指针为NULL
+ *         SENSOR_CONFIG_ERR_RANGE: 参数值超出有效范围
+ *         SENSOR_CONFIG_ERR_FLASH: Flash写入失败
+ * @note   写入前会自动验证参数范围
+ */
+int32_t sensor_config_write(const sensor_param_t *config);
+
+/**
+ * @brief  验证配置参数的有效性
+ * @param  config: 参数结构体指针
+ * @retval SENSOR_CONFIG_OK: 参数有效
+ *         SENSOR_CONFIG_ERR_PARAM: 参数指针为NULL
+ *         SENSOR_CONFIG_ERR_RANGE: 参数超出范围
+ */
+int32_t sensor_config_validate(const sensor_param_t *config);
+
+/**
+ * @brief  恢复出厂默认配置
+ * @param  config: 参数结构体指针（可选，NULL则仅写Flash）
+ * @retval SENSOR_CONFIG_OK: 成功
+ *         SENSOR_CONFIG_ERR_FLASH: Flash写入失败
+ * @note   会同时更新Flash和RAM中的数据
+ */
+int32_t sensor_config_restore_factory(sensor_param_t *config);
+
+/**
+ * @brief  打印配置参数信息（用于调试）
+ * @param  config: 参数结构体指针
+ * @retval 无
+ */
+void sensor_config_print(const sensor_param_t *config);
+
+/**
+ * @brief  获取配置版本号
+ * @retval 参数版本号
+ */
+uint32_t sensor_config_get_version(void);
+
+/**
+ * @brief  版本迁移处理（用于参数结构变化时升级）
+ * @note   当SENSOR_CONFIG_VERSION变化时自动调用
+ *         可在此函数中添加版本转换逻辑
+ * @param  old_version: Flash中的旧版本号
+ * @param  config: 参数数据指针
+ * @retval SENSOR_CONFIG_OK: 迁移成功
+ */
+int32_t sensor_config_version_migrate(uint32_t old_version, sensor_param_t *config);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __SENSOR_CONFIG_H */

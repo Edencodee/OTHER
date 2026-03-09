@@ -1,0 +1,83 @@
+#include "main.h"
+#include "nvm_param_simple.h"
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    sensor_param_t param;
+
+    systick_config();
+
+    printf("\n========== NVM Simple Minimal Test ==========""\n\n");
+
+    /* Step 1: 初始化 */
+    printf("[Step 1] Init...\n");
+    if (nvm_param_init() == 0) {
+        printf("  OK: init success\n\n");
+    } else {
+        printf("  ERROR: init failed\n\n");
+    }
+
+    /* Step 2: 读取当前参数 */
+    printf("[Step 2] Read current parameters:\n");
+    if (nvm_param_get(&param) == 0) {
+        printf("  pls            = %u\n", param.pls);
+        printf("  fine_gain      = %u\n", param.fine_gain);
+        printf("  coarse_gain1   = %u\n", param.coarse_gain1);
+        printf("  work_mode      = %u\n", param.work_mode);
+        printf("  sample_rate    = %u kHz\n", param.sample_rate);
+        printf("  threshold_high = %u\n", param.threshold_high);
+        printf("  threshold_low  = %u\n\n", param.threshold_low);
+    } else {
+        printf("  ERROR: get failed\n\n");
+    }
+
+    /* Step 3: 修改并保存 */
+    printf("[Step 3] Modify and save...\n");
+    param.pls = (uint8_t)(param.pls + 1);
+    param.fine_gain = (uint16_t)(param.fine_gain + 10);
+    param.coarse_gain1 = (uint8_t)(param.coarse_gain1 + 1);
+    param.sample_rate = (uint8_t)(param.sample_rate + 1);
+    if (nvm_param_set(&param) == 0) {
+        printf("  OK: save success\n");
+        printf("  New: pls=%u, fine_gain=%u, sample_rate=%u kHz\n\n",
+               param.pls, param.fine_gain, param.sample_rate);
+    } else {
+        printf("  ERROR: save failed\n\n");
+    }
+
+    /* Step 4: 读回验证 */
+    printf("[Step 4] Read back:\n");
+    if (nvm_param_get(&param) == 0) {
+        printf("  Read back: pls=%u, fine_gain=%u, sample_rate=%u kHz\n\n",
+               param.pls, param.fine_gain, param.sample_rate);
+    } else {
+        printf("  ERROR: read back failed\n\n");
+    }
+
+    /* Step 5: 恢复出厂默认（可选） */
+    printf("[Step 5] Restore factory default...\n");
+    if (nvm_param_restore_default() == 0) {
+        printf("  OK: restored\n");
+        nvm_param_get(&param);
+        printf("  Default: pls=%u, fine_gain=%u, sample_rate=%u kHz\n\n",
+               param.pls, param.fine_gain, param.sample_rate);
+    } else {
+        printf("  ERROR: restore failed\n\n");
+    }
+
+    printf("========== Test Complete =========="
+           "\n\n");
+
+    while (1) {
+        delay_1ms(1000);
+    }
+}
+
+/* printf 重定向到 RTT */
+int fputc(int ch, FILE *f)
+{
+    SEGGER_RTT_PutChar(0, (char)ch);
+    return (ch);
+}

@@ -1,0 +1,173 @@
+#include "main.h"
+
+uint16_t V_A = 0U;
+uint16_t V_B = 0U;
+uint16_t V_OUT = 0U;
+
+bool g_isVoutReady = false;
+bool g_isVoutValid = false;
+
+static void sort_uint16(uint16_t *buf, uint16_t len)
+{
+  uint16_t i;
+  for (i = 1U; i < len; i++) {
+    uint16_t key = buf[i];
+    int16_t  j   = (int16_t)i - 1;
+    while (j >= 0 && buf[j] > key) {
+      buf[j + 1] = buf[j];
+      j--;
+    }
+    buf[j + 1] = key;
+  }
+}
+
+static uint16_t clustered_window_mean(uint16_t *buf, uint8_t len, uint8_t win)
+{
+  uint8_t i;
+  uint8_t best_start = 0U;
+  uint16_t best_range = UINT16_MAX;
+  uint32_t sum = 0U;
+
+  sort_uint16(buf, len);
+
+  if (win > len) {
+    win = len;
+  }
+
+  for (i = 0U; i <= (uint8_t)(len - win); i++) {
+    uint16_t range = buf[i + win - 1U] - buf[i];
+    if (range < best_range) {
+      best_range = range;
+      best_start = i;
+    }
+  }
+
+  for (i = 0U; i < win; i++) {
+    sum += buf[best_start + i];
+  }
+
+  return (uint16_t)(sum / win);
+}
+
+uint16_t FastTrimmedMean(const volatile uint16_t *buf, uint16_t len, uint16_t discard)
+{
+  uint16_t i;
+  uint32_t sum = 0U;
+  uint16_t start;
+  uint16_t end;
+  uint16_t count;
+  uint16_t copy_len = len;
+  uint16_t tmp[SAMPLE_POINT];
+
+  if (buf == NULL || len == 0U) {
+    return 0U;
+  }
+
+  if (copy_len > SAMPLE_POINT) {
+    copy_len = SAMPLE_POINT;
+  }
+
+  for (i = 0U; i < copy_len; i++) {
+    tmp[i] = buf[i];
+  }
+
+  for (i = 1U; i < copy_len; i++) {
+    uint16_t key = tmp[i];
+    int16_t j = (int16_t)i - 1;
+    while (j >= 0 && tmp[j] > key) {
+      tmp[j + 1] = tmp[j];
+      j--;
+    }
+    tmp[j + 1] = key;
+  }
+
+  if (discard * 2U >= copy_len) {
+    return 0U;
+  }
+
+  start = discard;
+  end = (uint16_t)(copy_len - discard);
+  count = (uint16_t)(end - start);
+
+  for (i = start; i < end; i++) {
+    sum += tmp[i];
+  }
+
+  return (uint16_t)(sum / count);
+}
+
+
+void AnalyzeTask(void)
+{
+  static uint16_t vout_final = 0U;
+
+  uint16_t avgA = FastTrimmedMean((const volatile uint16_t *)g_A_Buffer,
+            SAMPLE_POINT, DISCARD_N);
+  uint16_t avgB = FastTrimmedMean((const volatile uint16_t *)g_B_Buffer,
+            SAMPLE_POINT, DISCARD_N);
+
+  V_A = (uint16_t)(((uint32_t)avgA * VOLTAGE) / ADC_RESOLUTION);
+  V_B = (uint16_t)(((uint32_t)avgB * VOLTAGE) / ADC_RESOLUTION);
+
+  /* 只收录 V_A >= V_B 的样本（差分有效） */
+  if ( V_B >= V_A ) {
+    vout_final = V_B - V_A;
+    g_isVoutValid = true;
+    g_isVoutReady = true;
+  }else{
+
+    vout_final = 0U;
+    g_isVoutValid = false;
+    g_isVoutReady = true;
+	  //Debug_Print();
+	  printf("Invalid Sample: V_B < V_A (V_A=%d, V_B=%d)\r\n", V_A, V_B);
+  }
+  V_OUT = vout_final;
+}
+
+
+// void AnalyzeTask(void)
+// {
+//   static uint16_t vout_valid[VOUT_VALID_LEN];
+//   static uint8_t  vout_count = 0U;
+//   static uint16_t vout_final = 0U;
+
+//   uint16_t avgA = FastTrimmedMean((const volatile uint16_t *)g_A_Buffer,
+//             SAMPLE_POINT, DISCARD_N);
+//   uint16_t avgB = FastTrimmedMean((const volatile uint16_t *)g_B_Buffer,
+//             SAMPLE_POINT, DISCARD_N);
+
+//   V_A = (uint16_t)(((uint32_t)avgA * VOLTAGE) / ADC_RESOLUTION);
+//   V_B = (uint16_t)(((uint32_t)avgB * VOLTAGE) / ADC_RESOLUTION);
+
+//   /* 只收录 V_A >= V_B 的样本（差分有效） */
+//   if (V_A >= V_B) {
+//     if (vout_count < VOUT_VALID_LEN) {
+//       vout_valid[vout_count++] = V_A - V_B;
+//     }
+//   }else{
+//     printf("Invalid Sample: V_A < V_B (V_A=%d, V_B=%d)\r\n", V_A, V_B);
+//   }
+
+//   if (vout_count >= VOUT_VALID_LEN) {
+//     uint16_t sorted[VOUT_VALID_LEN];
+//     uint8_t  i;
+
+//     for (i = 0U; i < vout_count; i++) {
+//       sorted[i] = vout_valid[i];
+//     }
+//     vout_final = clustered_window_mean(sorted, vout_count, (uint8_t)VOUT_CLUSTER_WINDOW);
+//     //printf("Vout Valid Samples: %d, Clustered Vout: %d\r\n", vout_count, vout_final);
+//     vout_count    = 0U;
+//     g_isVoutReady = true;
+//   }
+
+//   V_OUT = vout_final;
+// }
+
+
+	
+	
+	
+
+
